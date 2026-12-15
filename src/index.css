@@ -1,0 +1,111 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@theme {
+  --color-obsidian: #090C0E;
+  --color-obsidian-dim: #06080A;
+  --color-carbon-lowest: #0D1115;
+  --color-carbon-low: #10151A;
+  --color-carbon: #141A21;
+  --color-carbon-high: #1A222B;
+  --color-carbon-highest: #222C38;
+  --color-hairline: #1E2730;
+  --color-hairline-bright: #2C3845;
+  --color-ink: #E6EDF3;
+  --color-ink-muted: #8B98A5;
+  --color-ink-dim: #6E7B88;
+
+  --color-flux: #2DD4BF;
+  --color-flux-deep: #14B8A6;
+  --color-flux-surface: #112426;
+  --color-copper: #F4A261;
+  --color-copper-deep: #E07A47;
+  --color-crimson: #F43F5E;
+  --color-crimson-surface: #33101B;
+  --color-pinn: #818CF8;
+  --color-pinn-surface: #1E1B4B;
+
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #090C0E;
+    color: #E6EDF3;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom precision range sliders */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: #222C38;
+  outline: none;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: var(--slider-accent, #2DD4BF);
+  border: 2px solid #090C0E;
+  cursor: pointer;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--slider-accent, #2DD4BF) 25%, transparent);
+}
+
+input[type="range"].studio-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: var(--slider-accent, #2DD4BF);
+  border: 2px solid #090C0E;
+  cursor: pointer;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #0D1115;
+}
+::-webkit-scrollbar-thumb {
+  background: #222C38;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* KaTeX dark mode polish */
+.katex {
+  font-size: 0.96em;
+  color: #E6EDF3;
+}
+.katex-display {
+  margin: 0.35rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
