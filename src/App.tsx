@@ -577,6 +577,8 @@ export function App() {
                 mode={mode}
                 F1={sim.F1AtSlug}
                 model2={sim.model2AtSlug}
+                peakBz0={sim.fieldAtOrigin.Bz}
+                chiEff={sim.demag.chiEff}
                 onScrubZs={(z) => {
                   setIsPlaying(false);
                   updateParam('zs', z);

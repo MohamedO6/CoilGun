@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { coilField2D } from '../physics/coilField';
+import { MU0, coilField2D } from '../physics/coilField';
 import type { Model2Solution, SimParams, SolverMode } from '../physics/types';
 
 interface CoilGunCanvasProps {
@@ -7,6 +7,8 @@ interface CoilGunCanvasProps {
   mode: SolverMode;
   F1: number;
   model2: Model2Solution;
+  peakBz0: number;
+  chiEff: number;
   onScrubZs: (zs: number) => void;
   isPlaying: boolean;
   liveVelocity: number;
@@ -88,6 +90,8 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
   mode,
   F1,
   model2,
+  peakBz0,
+  chiEff,
   onScrubZs,
   isPlaying,
   liveVelocity,
@@ -101,6 +105,9 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
     () => traceCoilStreamlines(params.ell, params.r1, params.r2),
     [params.ell, params.r1, params.r2]
   );
+
+  // Reference peak magnetization at coil center so arrow length & glow dynamically scale as the slug moves!
+  const refMaxM = Math.max(1e-3, (chiEff * peakBz0) / MU0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -177,18 +184,36 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 4. Real RK4 Magnetic Field Streamlines B(r, z)
+    // 4. Real RK4 Magnetic Field Streamlines B(r, z) with dynamic ferromagnetic flux-focusing into the moving slug!
     const currentIntensity = Math.min(1, Math.max(0.25, (params.N * params.I) / 14000));
-    const fluxAlpha = cutoffActive ? 0.14 : 0.25 + 0.35 * currentIntensity;
+    const slugMagStrength = cutoffActive ? 0 : Math.min(1, Math.abs(model2.meanMz) / (refMaxM * 0.85));
+    const fluxAlpha = cutoffActive ? 0.14 : 0.28 + 0.35 * currentIntensity;
     ctx.strokeStyle = cutoffActive
       ? `rgba(139, 152, 165, ${fluxAlpha})`
       : `rgba(45, 212, 191, ${fluxAlpha})`;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.45;
+
+    // Physically realistic ferromagnetic flux concentration: streamlines passing near the magnetized slug
+    // bend gently inward toward the high-μr core and fan back out past its ends.
+    const bendTowardSlug = (z_mm: number, r_mm: number): { z: number; r: number } => {
+      if (cutoffActive || slugMagStrength < 0.02) return { z: z_mm, r: r_mm };
+      const dz = z_mm - params.zs;
+      const halfL = params.L * 0.5;
+      // Smooth axial envelope centered on the slug (extends slightly beyond end faces for fringing)
+      const axialDist = Math.max(0, Math.abs(dz) - halfL * 0.65);
+      const axialEnv = Math.exp(-(axialDist * axialDist) / (2 * (params.a * 1.45) ** 2));
+      // Radial pull stronger for lines passing just outside/near the slug radius
+      const rNorm = Math.abs(r_mm) / Math.max(4, params.r1);
+      const radialEnv = Math.exp(-((rNorm - 0.55) ** 2) / 0.45);
+      const pullFactor = 0.42 * slugMagStrength * axialEnv * radialEnv;
+      return { z: z_mm, r: r_mm * (1 - pullFactor) };
+    };
 
     for (const line of streamlines) {
       if (line.pts.length < 2) continue;
+      const warped = line.pts.map((pt) => bendTowardSlug(pt.z, pt.r));
       ctx.beginPath();
-      line.pts.forEach((pt, idx) => {
+      warped.forEach((pt, idx) => {
         const px = xOf(pt.z);
         const py = yOf(pt.r);
         if (idx === 0) ctx.moveTo(px, py);
@@ -196,25 +221,29 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
       });
       ctx.stroke();
 
-      // Subtle directional chevron at z = 0 pointing +z
-      const midIdx = Math.floor(line.pts.length / 2);
-      const pA = line.pts[midIdx];
-      const pB = line.pts[Math.min(line.pts.length - 1, midIdx + 1)];
-      if (pA && pB && !cutoffActive) {
-        const ang = Math.atan2(yOf(pB.r) - yOf(pA.r), xOf(pB.z) - xOf(pA.z));
-        const ax = xOf(pA.z);
-        const ay = yOf(pA.r);
-        ctx.save();
-        ctx.translate(ax, ay);
-        ctx.rotate(ang);
-        ctx.fillStyle = `rgba(45, 212, 191, ${Math.min(0.85, fluxAlpha + 0.2)})`;
-        ctx.beginPath();
-        ctx.moveTo(4.5, 0);
-        ctx.lineTo(-3, -2.6);
-        ctx.lineTo(-3, 2.6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+      // Multiple directional chevrons along each streamline showing live local B(r,z) direction
+      if (!cutoffActive) {
+        const chevronFracs = [0.28, 0.5, 0.72];
+        for (const frac of chevronFracs) {
+          const ci = Math.floor(warped.length * frac);
+          const pA = warped[ci];
+          const pB = warped[Math.min(warped.length - 1, ci + 1)];
+          if (!pA || !pB) continue;
+          const ang = Math.atan2(yOf(pB.r) - yOf(pA.r), xOf(pB.z) - xOf(pA.z));
+          const ax = xOf(pA.z);
+          const ay = yOf(pA.r);
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(ang);
+          ctx.fillStyle = `rgba(45, 212, 191, ${Math.min(0.9, fluxAlpha + 0.25)})`;
+          ctx.beginPath();
+          ctx.moveTo(4.8, 0);
+          ctx.lineTo(-3, -2.5);
+          ctx.lineTo(-3, 2.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       }
     }
 
@@ -319,51 +348,63 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
       ctx.fillText('+', slugLeft + slugW + 3, cy + 3.5);
     }
 
-    // 7. Real Internal Magnetization Vectors M(r, z)
+    // 7. Real Internal Magnetization Vectors M(r, z) — dynamically scaled in length, brightness & tilt as slug moves!
     if (!cutoffActive) {
       if (mode === 'model1') {
-        // Model I: Uniform axial M = M a_z
-        ctx.strokeStyle = '#F4A261';
-        ctx.fillStyle = '#F4A261';
-        ctx.lineWidth = 1.4;
+        // Model I: Uniform axial M = M a_z, scaling dynamically with local Bz(zs)
+        const relStrength = Math.min(1.15, Math.max(0.15, Math.abs(model2.meanMz) / refMaxM));
+        const alpha = 0.25 + 0.75 * Math.min(1, relStrength);
+        ctx.strokeStyle = `rgba(244, 162, 97, ${alpha})`;
+        ctx.fillStyle = `rgba(244, 162, 97, ${alpha})`;
+        ctx.lineWidth = 1.5;
         const mCols = 5;
         const rFracs = [-0.5, 0, 0.5];
         for (let i = 0; i < mCols; i++) {
           const mx = slugLeft + ((i + 0.5) / mCols) * slugW;
           for (const rf of rFracs) {
             const my = cy - rf * params.a * scale;
-            const len = Math.min(14, (slugW / mCols) * 0.62);
+            const maxLen = Math.min(15, (slugW / mCols) * 0.72);
+            const len = maxLen * (0.28 + 0.72 * Math.min(1, relStrength));
             ctx.beginPath();
             ctx.moveTo(mx - len / 2, my);
             ctx.lineTo(mx + len / 2, my);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(mx + len / 2 + 2, my);
-            ctx.lineTo(mx + len / 2 - 2.5, my - 2.2);
-            ctx.lineTo(mx + len / 2 - 2.5, my + 2.2);
+            ctx.moveTo(mx + len / 2 + 2.5, my);
+            ctx.lineTo(mx + len / 2 - 2.5, my - 2.3);
+            ctx.lineTo(mx + len / 2 - 2.5, my + 2.3);
             ctx.closePath();
             ctx.fill();
           }
         }
-      } else if (model2.vectors.length > 0 && model2.maxM > 1e-6) {
+      } else if (model2.vectors.length > 0 && refMaxM > 1e-6) {
         // Model II: REAL Fourier-Bessel Galerkin M(r, z) = Mr(r,z) a_r + Mz(r,z) a_z!
-        const maxArrow = Math.min(15, Math.max(7, slugW / 7.2));
+        // Length & glow scale against coil-center peak M_ref so arrows visibly grow as the slug enters the bore,
+        // and tilt clearly shows the radial fringing component Mr(r,z)!
+        const maxArrow = Math.min(16, Math.max(8, slugW / 6.8));
         for (const vec of model2.vectors) {
           const mag = Math.hypot(vec.Mr, vec.Mz);
-          if (mag < model2.maxM * 0.04) continue;
-          const norm = Math.sqrt(mag / model2.maxM);
-          const len = maxArrow * (0.45 + 0.55 * norm);
-          const angle = Math.atan2(-vec.Mr, vec.Mz); // canvas y is inverted relative to +r
+          const relMag = Math.min(1.2, mag / refMaxM);
+          if (relMag < 0.015) continue;
+          const norm = Math.pow(Math.min(1, relMag), 0.65);
+          const len = maxArrow * (0.22 + 0.78 * norm);
+          // True direction angle (with subtle 1.35x radial emphasis so Mr tilt at slug ends is immediately legible)
+          const angle = Math.atan2(-vec.Mr * 1.35, vec.Mz);
 
           const mx = xOf(vec.z);
           const my = yOf(vec.r);
           const dx = Math.cos(angle) * len;
           const dy = Math.sin(angle) * len;
 
-          const alpha = 0.45 + 0.55 * norm;
-          ctx.strokeStyle = `rgba(45, 212, 191, ${alpha})`;
-          ctx.fillStyle = `rgba(45, 212, 191, ${alpha})`;
-          ctx.lineWidth = 1.4;
+          // Color shifts subtly from cool teal (pure axial) toward bright cyan-white (high |M| / tilted fringing)
+          const alpha = 0.25 + 0.75 * norm;
+          const tiltRatio = Math.min(1, Math.abs(vec.Mr) / (Math.abs(vec.Mz) + 1e-6));
+          const rCol = Math.round(45 + 140 * tiltRatio);
+          const gCol = Math.round(212 + 35 * norm);
+          const bCol = Math.round(191 + 55 * tiltRatio);
+          ctx.strokeStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${alpha})`;
+          ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${alpha})`;
+          ctx.lineWidth = 1.2 + 0.7 * norm;
 
           ctx.beginPath();
           ctx.moveTo(mx - dx * 0.5, my - dy * 0.5);
@@ -374,9 +415,9 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
           ctx.translate(mx + dx * 0.5, my + dy * 0.5);
           ctx.rotate(angle);
           ctx.beginPath();
-          ctx.moveTo(2.5, 0);
-          ctx.lineTo(-2.8, -2.2);
-          ctx.lineTo(-2.8, 2.2);
+          ctx.moveTo(2.8, 0);
+          ctx.lineTo(-2.8, -2.3);
+          ctx.lineTo(-2.8, 2.3);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
@@ -466,7 +507,7 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
     }
 
     ctx.restore();
-  }, [params, mode, F1, model2, streamlines, isPlaying, liveVelocity, simSpeed]);
+  }, [params, mode, F1, model2, refMaxM, streamlines, isPlaying, liveVelocity, simSpeed]);
 
   const handlePointerToZs = (clientX: number) => {
     const canvas = canvasRef.current;
