@@ -23,10 +23,13 @@ export function App() {
 
   // Launch animation state
   const [isPlaying, setIsPlaying] = useState(false);
+  const [simSpeed, setSimSpeed] = useState<1 | 0.25 | 0.1>(1);
   const [liveVelocity, setLiveVelocity] = useState(0);
   const velRef = useRef(0);
   const zsRef = useRef(params.zs);
+  const simSpeedRef = useRef(simSpeed);
   zsRef.current = params.zs;
+  simSpeedRef.current = simSpeed;
 
   // CST / PINN state
   const [cstPoints, setCstPoints] = useState<CstDataPoint[]>([]);
@@ -68,8 +71,8 @@ export function App() {
       const elapsed = Math.min(0.032, (now - lastTs) / 1000);
       lastTs = now;
 
-      // Sub-step RK4 in physical time (slowed slightly by 0.28x so the eye can clearly observe acceleration & suck-back)
-      const physDt = elapsed * 0.28;
+      // Sub-step RK4 in physical time (scaled by user-selected simSpeed: 1x, 0.25x, or 0.1x Slow-Mo)
+      const physDt = elapsed * 0.28 * simSpeedRef.current;
       const subSteps = 4;
       const h = physDt / subSteps;
       const massKg = Math.max(1e-3, params.mass * 1e-3);
@@ -580,6 +583,7 @@ export function App() {
                 }}
                 isPlaying={isPlaying}
                 liveVelocity={liveVelocity}
+                simSpeed={simSpeed}
               />
 
               {/* Controls & Scrub Bar */}
@@ -613,6 +617,34 @@ export function App() {
                   >
                     <span>Cutoff z=0: {params.cutoff ? 'ON (Launch)' : 'OFF (Suck-Back)'}</span>
                   </button>
+                  <div
+                    role="group"
+                    aria-label="Simulation playback speed"
+                    className="inline-flex items-center bg-[#0D1115] p-0.5 rounded border border-[#1E2730] gap-0.5"
+                  >
+                    {(
+                      [
+                        { val: 1 as const, label: '1×' },
+                        { val: 0.25 as const, label: '0.25×' },
+                        { val: 0.1 as const, label: '0.1× Slow-Mo' },
+                      ]
+                    ).map((sp) => (
+                      <button
+                        key={sp.val}
+                        type="button"
+                        onClick={() => setSimSpeed(sp.val)}
+                        className={`px-2 py-1 rounded-sm font-mono text-[11px] transition-colors cursor-pointer ${
+                          simSpeed === sp.val
+                            ? sp.val < 1
+                              ? 'bg-[#2A1D12] text-[#F4A261] border border-[#F4A261]/50'
+                              : 'bg-[#1A222B] text-[#2DD4BF] border border-[#1E2730]'
+                            : 'text-[#8B98A5] hover:text-[#E6EDF3] border border-transparent'
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div

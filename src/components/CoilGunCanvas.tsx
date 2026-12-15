@@ -10,6 +10,7 @@ interface CoilGunCanvasProps {
   onScrubZs: (zs: number) => void;
   isPlaying: boolean;
   liveVelocity: number;
+  simSpeed: number;
 }
 
 interface Streamline {
@@ -90,6 +91,7 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
   onScrubZs,
   isPlaying,
   liveVelocity,
+  simSpeed,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
@@ -448,20 +450,23 @@ export const CoilGunCanvas: React.FC<CoilGunCanvasProps> = ({
       ctx.fillText(`${zTick > 0 ? '+' : ''}${zTick}`, tx - 10, H - 7);
     });
 
-    // Live velocity overlay during Launch animation
+    // Live velocity & slow-mo overlay during Launch animation
     if (isPlaying || Math.abs(liveVelocity) > 0.01) {
-      ctx.fillStyle = 'rgba(16, 21, 26, 0.85)';
-      ctx.strokeStyle = '#2DD4BF';
-      ctx.lineWidth = 1;
-      ctx.fillRect(14, H - 44, 168, 22);
-      ctx.strokeRect(14, H - 44, 168, 22);
-      ctx.fillStyle = '#2DD4BF';
+      const slowTag = simSpeed < 1 ? ` · ${simSpeed}× SLOW-MO` : '';
+      const hudText = `v(t) = ${liveVelocity.toFixed(2)} m/s${slowTag}`;
       ctx.font = '700 11px "Space Mono", monospace';
-      ctx.fillText(`v(t) = ${liveVelocity.toFixed(2)} m/s`, 22, H - 29);
+      const boxW = Math.max(168, ctx.measureText(hudText).width + 18);
+      ctx.fillStyle = 'rgba(16, 21, 26, 0.88)';
+      ctx.strokeStyle = simSpeed < 1 ? '#F4A261' : '#2DD4BF';
+      ctx.lineWidth = 1;
+      ctx.fillRect(14, H - 44, boxW, 22);
+      ctx.strokeRect(14, H - 44, boxW, 22);
+      ctx.fillStyle = simSpeed < 1 ? '#F4A261' : '#2DD4BF';
+      ctx.fillText(hudText, 22, H - 29);
     }
 
     ctx.restore();
-  }, [params, mode, F1, model2, streamlines, isPlaying, liveVelocity]);
+  }, [params, mode, F1, model2, streamlines, isPlaying, liveVelocity, simSpeed]);
 
   const handlePointerToZs = (clientX: number) => {
     const canvas = canvasRef.current;
