@@ -6,6 +6,7 @@ import { PinnSurrogateSection } from './components/PinnSurrogateSection';
 import { TheorySection } from './components/TheorySection';
 import { computeDemagnetizing } from './physics/demagnetizing';
 import { computeForceSweep, interpolateForceFromSweep, runFullSimulation } from './physics/engine';
+import { TRAINED_PINN, isWithinCstDomain } from './physics/pinnInference';
 import {
   DEFAULT_PARAMS,
   PRESETS,
@@ -35,7 +36,6 @@ export function App() {
   const [cstPoints, setCstPoints] = useState<CstDataPoint[]>([]);
   const [pinnBundle, setPinnBundle] = useState<PinnWeightsBundle | null>(null);
   const [datasetLabel, setDatasetLabel] = useState<string | null>(null);
-  const [isPreviewData, setIsPreviewData] = useState(false);
 
   // Update a single parameter safely (preserving a < r1 and r2 > r1 + 2)
   const updateParam = useCallback(<K extends keyof SimParams>(key: K, value: SimParams[K]) => {
@@ -169,7 +169,18 @@ export function App() {
     setLiveVelocity(0);
     setActivePreset(key);
     setParams((prev) => ({ ...prev, ...preset.params }));
+    if (key === 'cst0') {
+      setCstPoints(
+        TRAINED_PINN.baselineSweep.map((pt) => ({ zs_mm: pt.zs_mm, Fz_FEM_N: pt.Fz_FEM_N }))
+      );
+      setDatasetLabel('baseline_full_sweep.csv (49 CST pts)');
+    } else if (datasetLabel === 'baseline_full_sweep.csv (49 CST pts)') {
+      setCstPoints([]);
+      setDatasetLabel(null);
+    }
   };
+
+  const inCstDomain = useMemo(() => isWithinCstDomain(params), [params]);
 
   const cutoffActive = params.cutoff && params.zs > 0;
   const displayedForce = cutoffActive ? 0 : mode === 'model1' ? sim.F1AtSlug : sim.model2AtSlug.Fz;
@@ -346,9 +357,9 @@ export function App() {
                   label="Coil Length ℓ [mm]"
                   valueDisplay={`${params.ell} mm`}
                   value={params.ell}
-                  min={20}
+                  min={10}
                   max={120}
-                  step={2}
+                  step={1}
                   accent="text-[#F4A261]"
                   onChange={(v) => updateParam('ell', v)}
                 />
@@ -357,9 +368,9 @@ export function App() {
                     label="r₁ [mm]"
                     valueDisplay={`${params.r1}`}
                     value={params.r1}
-                    min={8}
+                    min={3.5}
                     max={20}
-                    step={1}
+                    step={0.5}
                     accent="text-[#F4A261]"
                     onChange={(v) => updateParam('r1', v)}
                   />
@@ -367,9 +378,9 @@ export function App() {
                     label="r₂ [mm]"
                     valueDisplay={`${params.r2}`}
                     value={params.r2}
-                    min={15}
+                    min={6.5}
                     max={42}
-                    step={1}
+                    step={0.5}
                     accent="text-[#F4A261]"
                     onChange={(v) => updateParam('r2', v)}
                   />
@@ -395,9 +406,9 @@ export function App() {
                     label="Radius a"
                     valueDisplay={`${params.a.toFixed(1)} mm`}
                     value={params.a}
-                    min={3}
-                    max={Math.max(4, params.r1 - 1)}
-                    step={0.5}
+                    min={2.5}
+                    max={Math.max(3.5, params.r1 - 0.5)}
+                    step={0.25}
                     accent="text-[#2DD4BF]"
                     onChange={(v) => updateParam('a', v)}
                   />
@@ -407,7 +418,7 @@ export function App() {
                     value={params.L}
                     min={10}
                     max={80}
-                    step={2}
+                    step={1}
                     accent="text-[#2DD4BF]"
                     onChange={(v) => updateParam('L', v)}
                   />
@@ -722,6 +733,7 @@ export function App() {
               zs={params.zs}
               mode={mode}
               cutoff={params.cutoff}
+              inCstDomain={inCstDomain}
               cstPoints={cstPoints}
               pinnBundle={pinnBundle}
               onScrubZs={(z) => {
@@ -739,18 +751,20 @@ export function App() {
           cstPoints={cstPoints}
           pinnBundle={pinnBundle}
           datasetLabel={datasetLabel}
-          isPreviewData={isPreviewData}
-          onLoadCstData={(pts, label, preview, bundle) => {
+          onLoadCstData={(pts, label, bundle) => {
             setCstPoints(pts);
             setDatasetLabel(label);
-            setIsPreviewData(preview);
             if (bundle !== undefined) setPinnBundle(bundle);
+          }}
+          onLoadDesign0Sweep={() => {
+            applyPreset('cst0');
+            setMode('both');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onClearData={() => {
             setCstPoints([]);
             setPinnBundle(null);
             setDatasetLabel(null);
-            setIsPreviewData(false);
           }}
         />
 

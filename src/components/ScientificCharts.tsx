@@ -6,6 +6,7 @@ interface ChartsProps {
   zs: number;
   mode: SolverMode;
   cutoff: boolean;
+  inCstDomain: boolean;
   cstPoints: CstDataPoint[];
   pinnBundle: PinnWeightsBundle | null;
   onScrubZs: (zs: number) => void;
@@ -16,6 +17,7 @@ export const ScientificCharts: React.FC<ChartsProps> = ({
   zs,
   mode,
   cutoff,
+  inCstDomain,
   cstPoints,
   pinnBundle,
   onScrubZs,
@@ -195,7 +197,7 @@ export const ScientificCharts: React.FC<ChartsProps> = ({
 
     let maxF = 0.05;
     for (const pt of sweep) {
-      maxF = Math.max(maxF, Math.abs(pt.F1), Math.abs(pt.F2));
+      maxF = Math.max(maxF, Math.abs(pt.F1), Math.abs(pt.F2), inCstDomain ? Math.abs(pt.Fpinn) : 0);
     }
     for (const c of cstPoints) {
       maxF = Math.max(maxF, Math.abs(c.Fz_FEM_N));
@@ -231,11 +233,24 @@ export const ScientificCharts: React.FC<ChartsProps> = ({
       ctx.stroke();
     }
 
-    // Uploaded / Calibration CST FEM points (violet markers)
+    // Live CST-Trained Co-Energy PINN curve (violet, when in CST Latin-Hypercube domain)
+    if (inCstDomain && mode === 'both') {
+      ctx.strokeStyle = '#818CF8';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      sweep.forEach((pt, i) => {
+        const val = cutoff && pt.z > 0 ? 0 : pt.Fpinn;
+        if (i === 0) ctx.moveTo(xOf(pt.z), yF(val));
+        else ctx.lineTo(xOf(pt.z), yF(val));
+      });
+      ctx.stroke();
+    }
+
+    // Uploaded / Reference CST FEM points (bright violet/white-rimmed dots)
     if (cstPoints.length > 0) {
-      ctx.fillStyle = '#818CF8';
-      ctx.strokeStyle = '#090C0E';
-      ctx.lineWidth = 1;
+      ctx.fillStyle = '#C7D2FE';
+      ctx.strokeStyle = '#4F46E5';
+      ctx.lineWidth = 1.2;
       for (const pt of cstPoints) {
         if (pt.zs_mm < -90 || pt.zs_mm > 90) continue;
         const val = cutoff && pt.zs_mm > 0 ? 0 : pt.Fz_FEM_N;
@@ -274,7 +289,7 @@ export const ScientificCharts: React.FC<ChartsProps> = ({
     ctx.fillText('+90', padL + pW - 22, H - 8);
 
     ctx.restore();
-  }, [sweep, zs, mode, cutoff, cstPoints, pinnBundle]);
+  }, [sweep, zs, mode, cutoff, inCstDomain, cstPoints, pinnBundle]);
 
   const scrubFromForceChart = (clientX: number) => {
     const canvas = forceRef.current;
@@ -315,7 +330,11 @@ export const ScientificCharts: React.FC<ChartsProps> = ({
             <span className="text-[#2DD4BF]">━ Model II</span>
             <span className="text-[#F4A261]">╍ Model I</span>
             <span className="text-[#818CF8]">
-              {cstPoints.length > 0 ? `• CST/FEM (${cstPoints.length})` : '• PINN/CST'}
+              {cstPoints.length > 0
+                ? `• CST FEM (${cstPoints.length})`
+                : inCstDomain
+                ? '━ Live PINN'
+                : '• PINN (CST Domain)'}
             </span>
           </div>
         </header>

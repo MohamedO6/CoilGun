@@ -59,6 +59,7 @@ export interface SweepPoint {
   dBz: number;    // ∂Bz/∂z [T/m]
   F1: number;     // Model I force [N]
   F2: number;     // Model II force [N]
+  Fpinn: number;  // Live CST-trained Co-Energy PINN force [N]
 }
 
 export interface CstDataPoint {
@@ -94,6 +95,11 @@ export const DEFAULT_PARAMS: SimParams = {
 };
 
 export const PRESETS: Record<string, { label: string; sub: string; params: Partial<SimParams> }> = {
+  cst0: {
+    label: 'CST Design 0 (Ref)',
+    sub: '160T · 5 A · 49-pt FEM',
+    params: { N: 160, I: 5, ell: 25, r1: 5.5, r2: 10.3, a: 3.95, L: 61.3, mur: 100, zs: -20, mass: 23.6 },
+  },
   lab: {
     label: 'Lab Prototype',
     sub: '400T · 15 A · L = 30 mm',
@@ -108,10 +114,5 @@ export const PRESETS: Record<string, { label: string; sub: string; params: Parti
     label: 'Long Rod (L ≫ a)',
     sub: '500T · 18 A · L = 70 mm',
     params: { N: 500, I: 18, ell: 50, r1: 12, r2: 24, a: 6, L: 70, mur: 600, zs: -35, mass: 62.3 },
-  },
-  shortdisk: {
-    label: 'Short Slug (Model I ≈ II)',
-    sub: '400T · 20 A · L = 14 mm',
-    params: { N: 400, I: 20, ell: 70, r1: 14, r2: 26, a: 5, L: 14, mur: 400, zs: -35, mass: 8.6 },
   },
 };

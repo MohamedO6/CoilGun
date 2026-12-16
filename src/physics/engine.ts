@@ -2,6 +2,7 @@ import { onAxisCoilField } from './coilField';
 import { computeDemagnetizing } from './demagnetizing';
 import { computeModel1Force, computeReactionCrossCheck } from './model1';
 import { solveModel2AtPosition } from './model2';
+import { predictPinnAtPosition } from './pinnInference';
 import type { DemagResult, Model2Solution, OnAxisField, SimParams, SolverMode, SweepPoint } from './types';
 
 export interface FullSimResult {
@@ -32,12 +33,14 @@ export function computeForceSweep(p: SimParams, chiEff: number): { sweep: SweepP
     const cf = onAxisCoilField(z * 1e-3, p);
     const F1 = computeModel1Force(z, p, chiEff);
     const m2 = solveModel2AtPosition(z, p, false);
+    const pinn = predictPinnAtPosition(z, p);
     sweep.push({
       z,
       Bz_mT: cf.Bz * 1e3,
       dBz: cf.dBz,
       F1,
       F2: m2.Fz,
+      Fpinn: pinn.Fz,
     });
   }
 
