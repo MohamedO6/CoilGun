@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bolt, Play, Pause, RotateCcw, SlidersHorizontal, Box, ChevronDown } from 'lucide-react';
 import { CoilGunCanvas } from './components/CoilGunCanvas';
 import { ScientificCharts } from './components/ScientificCharts';
-import { PinnSurrogateSection } from './components/PinnSurrogateSection';
+import { PinnStudioPage } from './components/PinnStudioPage';
 import { TheorySection } from './components/TheorySection';
 import { computeDemagnetizing } from './physics/demagnetizing';
 import { computeForceSweep, interpolateForceFromSweep, runFullSimulation } from './physics/engine';
@@ -11,7 +11,6 @@ import {
   DEFAULT_PARAMS,
   PRESETS,
   type CstDataPoint,
-  type PinnWeightsBundle,
   type SimParams,
   type SolverMode,
 } from './physics/types';
@@ -32,9 +31,8 @@ export function App() {
   zsRef.current = params.zs;
   simSpeedRef.current = simSpeed;
 
-  // CST / PINN state
+  // CST reference overlay state for Live Coil Solver
   const [cstPoints, setCstPoints] = useState<CstDataPoint[]>([]);
-  const [pinnBundle, setPinnBundle] = useState<PinnWeightsBundle | null>(null);
   const [datasetLabel, setDatasetLabel] = useState<string | null>(null);
 
   // Update a single parameter safely (preserving a < r1 and r2 > r1 + 2)
@@ -215,28 +213,33 @@ export function App() {
             </div>
           </div>
 
-          {/* 3 Mode Navigation Links */}
+          {/* 3 Page Navigation Tabs */}
           <nav
-            aria-label="Studio sections"
+            aria-label="Studio pages"
             className="flex items-center gap-1 bg-[#0D1115] p-1 rounded border border-[#1E2730]"
           >
             {[
-              { id: 'solver' as const, href: '#solver', label: 'Live Coil Solver' },
-              { id: 'pinn' as const, href: '#pinn-studio', label: 'CST / Maxwell PINN' },
-              { id: 'theory' as const, href: '#theory-derivations', label: 'Theory & Derivations' },
+              { id: 'solver' as const, label: 'Live Coil Solver' },
+              { id: 'pinn' as const, label: 'CST PINN Surrogate' },
+              { id: 'theory' as const, label: 'Theory & Derivations' },
             ].map((item) => (
-              <a
+              <button
                 key={item.id}
-                href={item.href}
-                onClick={() => setActiveNav(item.id)}
-                className={`px-3 py-1 rounded-sm text-[12px] font-medium transition-colors ${
+                type="button"
+                onClick={() => {
+                  setActiveNav(item.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`px-3 py-1 rounded-sm text-[12px] font-medium transition-colors cursor-pointer ${
                   activeNav === item.id
-                    ? 'bg-[#1A222B] text-[#2DD4BF] border border-[#1E2730]'
+                    ? item.id === 'pinn'
+                      ? 'bg-[#1E1B4B] text-[#C7D2FE] border border-[#818CF8]/60'
+                      : 'bg-[#1A222B] text-[#2DD4BF] border border-[#1E2730]'
                     : 'text-[#8B98A5] hover:text-[#E6EDF3] border border-transparent'
                 }`}
               >
                 {item.label}
-              </a>
+              </button>
             ))}
           </nav>
 
@@ -283,9 +286,10 @@ export function App() {
         </div>
       </header>
 
-      {/* MAIN STUDIO WORKSPACE */}
-      <main className="max-w-[1440px] w-full mx-auto px-5 py-6 flex-1 flex flex-col gap-10">
-        {/* SECTION 1: MAIN SPLIT-SCREEN WORKBENCH */}
+      {/* MAIN STUDIO WORKSPACE (3 Dedicated Pages) */}
+      <main className="max-w-[1440px] w-full mx-auto px-5 py-6 flex-1 flex flex-col gap-8">
+        {/* PAGE 1: LIVE COIL SOLVER WORKBENCH */}
+        {activeNav === 'solver' && (
         <section id="solver" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* LEFT PARAMETER CONTROL RAIL */}
           <aside className="lg:col-span-3 flex flex-col gap-4">
@@ -735,7 +739,7 @@ export function App() {
               cutoff={params.cutoff}
               inCstDomain={inCstDomain}
               cstPoints={cstPoints}
-              pinnBundle={pinnBundle}
+              pinnBundle={null}
               onScrubZs={(z) => {
                 setIsPlaying(false);
                 updateParam('zs', z);
@@ -743,33 +747,13 @@ export function App() {
             />
           </div>
         </section>
+        )}
 
-        {/* SECTION 2: CST / MAXWELL PINN SURROGATE WORKSPACE */}
-        <PinnSurrogateSection
-          sweep={sweep}
-          sweepTimeMs={sim.sweepTimeMs}
-          cstPoints={cstPoints}
-          pinnBundle={pinnBundle}
-          datasetLabel={datasetLabel}
-          onLoadCstData={(pts, label, bundle) => {
-            setCstPoints(pts);
-            setDatasetLabel(label);
-            if (bundle !== undefined) setPinnBundle(bundle);
-          }}
-          onLoadDesign0Sweep={() => {
-            applyPreset('cst0');
-            setMode('both');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onClearData={() => {
-            setCstPoints([]);
-            setPinnBundle(null);
-            setDatasetLabel(null);
-          }}
-        />
+        {/* PAGE 2: DEDICATED CST CO-ENERGY PINN SURROGATE STUDIO */}
+        {activeNav === 'pinn' && <PinnStudioPage />}
 
-        {/* SECTION 3: THEORY & ANALYTICAL DERIVATIONS (CIE 328 STEPS 1-4) */}
-        <TheorySection params={params} sim={sim} />
+        {/* PAGE 3: THEORY & ANALYTICAL DERIVATIONS (CIE 328 STEPS 1-4) */}
+        {activeNav === 'theory' && <TheorySection params={params} sim={sim} />}
       </main>
 
       {/* FOOTER */}
